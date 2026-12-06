@@ -67,6 +67,7 @@ import com.metrolist.shared.constants.CarLightsDoorsRoleKey
 import com.metrolist.shared.constants.CarLightsEnabledKey
 import com.metrolist.shared.constants.CarLightsRearRoleKey
 import com.metrolist.shared.constants.CarLightsVividKey
+import com.metrolist.shared.constants.CastDlnaMp3CompatibilityKey
 import com.metrolist.shared.constants.CastEnabledKey
 import com.metrolist.shared.constants.CastVolumeStepKey
 import com.metrolist.shared.constants.ClassicRecommendationsKey
@@ -420,6 +421,7 @@ class Settings(
     var miniPlayerBackgroundStyle by preference("DEFAULT")
     var playerThumbnailStyle by preference(PlayerThumbnailStyle.COMPACT)
     var castEnabled by preference(CastEnabledKey, true)
+    var castDlnaMp3Compatibility by preference(CastDlnaMp3CompatibilityKey, false)
     var castVolumeStep by preference(CastVolumeStepKey, 5)
     var showPlayerCastButton by preference(ShowPlayerCastButtonKey, true)
     var showPlayerVideoButton by preference(ShowPlayerVideoButtonKey, true)

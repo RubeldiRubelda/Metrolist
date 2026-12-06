@@ -372,7 +372,7 @@ class JvmCastManager(
         }
 
     private suspend fun prepareMp3(device: CastDevice, media: CastMedia): File? =
-        if (device.protocol == CastProtocol.DLNA && device.host == "192.168.1.106") experimentalMp3?.invoke(media) else null
+        if (device.protocol == CastProtocol.DLNA && settings.castDlnaMp3Compatibility) experimentalMp3?.invoke(media) else null
 
     private fun mp3Media(media: CastMedia, file: File?): CastMedia =
         if (file == null) media else media.copy(resource = media.resource.copy(mimeType = "audio/mpeg", contentLengthBytes = file.length()))

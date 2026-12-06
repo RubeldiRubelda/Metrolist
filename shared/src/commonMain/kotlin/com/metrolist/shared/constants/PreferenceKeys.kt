@@ -26,6 +26,7 @@ val SleepTimerDefaultFinishCurrentSongKey = "sleepTimerDefaultFinishCurrentSong"
 val SleepTimerDefaultFadeOutKey = "sleepTimerDefaultFadeOut"
 
 val CastEnabledKey = "castEnabled"
+val CastDlnaMp3CompatibilityKey = "castDlnaMp3Compatibility"
 val CastVolumeStepKey = "castVolumeStep"
 val ShowPlayerCastButtonKey = "showPlayerCastButton"
 val ShowPlayerVideoButtonKey = "showPlayerVideoButton"

@@ -16,7 +16,7 @@ import org.bytedeco.javacv.FFmpegFrameRecorder
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Experimental, Soundmaster-only, ARM64 Android compatibility path. */
+/** Experimental ARM64 Android DLNA compatibility path. */
 object AndroidMp3Transcoder {
     suspend fun convert(cacheDir: File, media: CastMedia): File = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
@@ -86,6 +86,9 @@ object AndroidMp3Transcoder {
                     recorder.audioCodecName = "libmp3lame"
                     recorder.audioBitrate = 128_000
                     recorder.sampleRate = 44_100
+                    recorder.setMetadata("title", media.title)
+                    media.artist?.takeIf(String::isNotBlank)?.let { recorder.setMetadata("artist", it) }
+                    media.album?.takeIf(String::isNotBlank)?.let { recorder.setMetadata("album", it) }
                     recorder.start()
                     Logger.d("CastProxy", "MP3 encoder started")
                     stage = "encode"

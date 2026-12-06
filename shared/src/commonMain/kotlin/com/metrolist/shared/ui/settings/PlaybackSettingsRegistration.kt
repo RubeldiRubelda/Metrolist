@@ -69,6 +69,13 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     settings.castEnabled = it
                 }
                 if (host.platform == SettingsPlatform.ANDROID) {
+                    switch(
+                        id = "castDlnaMp3Compatibility",
+                        title = stringResource(Res.string.cast_dlna_mp3_compatibility),
+                        description = stringResource(Res.string.cast_dlna_mp3_compatibility_description),
+                        checked = settings.castDlnaMp3Compatibility,
+                        enabled = settings.castEnabled,
+                    ) { settings.castDlnaMp3Compatibility = it }
                     inlineSlider(
                         id = "castVolumeStep",
                         title = stringResource(Res.string.cast_volume_step),

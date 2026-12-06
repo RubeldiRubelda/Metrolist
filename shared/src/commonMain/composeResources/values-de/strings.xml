@@ -2456,4 +2456,6 @@
     <string name="lyrics_editor_invalid_timestamp">Ungültiger Zeitstempel bei Zeile %1$d. Verwende [mm:ss.cc]. Dein Entwurf wird gespeichert, bis du es korrigierst.</string>
     <string name="lyrics_editor_save_error">Konnte deine Lyrics nicht speichern. Versuche es erneut, bevor du den Editor verlässt.</string>
     <string name="lyrics_editor_limit_error">Diese Lyrics überschreiten die unterstützte Länge. Dein Entwurf wird gespeichert. Kürze ihn, bevor du ihn exportiertst oder synchronisierst.</string>
+    <string name="cast_dlna_mp3_compatibility">DLNA-Kompatibilitätsmodus</string>
+    <string name="cast_dlna_mp3_compatibility_description">Audio für ältere DLNA-Geräte in MP3 umwandeln. Die Vorbereitung eines Titels kann einige Sekunden dauern. Änderungen werden nach erneutem Verbinden wirksam.</string>
 </resources>
