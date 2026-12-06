@@ -325,7 +325,17 @@ internal class CastProxyServer(
                             },
                         error = IllegalStateException("HTTP ${response.code}"),
                     )
-                    Logger.w("CastProxy", "Upstream rejected range request (HTTP ${response.code})")
+                    val receivedRange =
+                        response.header("Content-Range")?.takeIf {
+                            it.matches(Regex("""bytes (\d+-\d+|\*)/(\d+|\*)""", RegexOption.IGNORE_CASE))
+                        }
+                    Logger.w(
+                        "CastProxy",
+                        "Upstream rejected range request: HTTP ${response.code}, " +
+                            "requested=${range.start}-${range.endInclusive}/${stream.contentLength}, " +
+                            "received=${receivedRange ?: "missing or invalid"}, " +
+                            "length=${body.contentLength()}, expectedLength=$expectedLength, validRange=$validRange",
+                    )
                     writeError(socket, 502, "Bad Gateway")
                     return
                 }
