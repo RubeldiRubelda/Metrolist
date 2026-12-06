@@ -154,7 +154,9 @@ internal class CastProxyServer(
         thread(name = "cast-media-accept", isDaemon = true) {
             while (!closed) {
                 val socket = runCatching { server.accept() }.getOrNull() ?: break
+                Logger.d("CastProxy", "Client accepted on port $port")
                 if (!isAllowedClient(socket.inetAddress)) {
+                    Logger.w("CastProxy", "Client rejected by address validation")
                     runCatching { socket.close() }
                     continue
                 }
@@ -249,9 +251,14 @@ internal class CastProxyServer(
                 val requestedRange = headers["range"]
                 val range = if (requestedRange == null) ByteRange(0L, contentLength - 1L) else parseByteRange(requestedRange, contentLength)
                 if (range == null) {
+                    Logger.w("CastProxy", "Invalid requested range, length=$contentLength")
                     writeRangeNotSatisfiable(it, stream.contentLength)
                     return
                 }
+                Logger.d(
+                    "CastProxy",
+                    "$method range=${range.start}-${range.endInclusive}/$contentLength, mime=${stream.media.resource.mimeType}",
+                )
                 if (method == "HEAD") {
                     writeHeaders(downstreamSink(it), if (requestedRange == null) 200 else 206, range, requestedRange != null, stream)
                     return
@@ -288,6 +295,7 @@ internal class CastProxyServer(
             }
             call.execute().use { response ->
                 val body = response.body
+                Logger.d("CastProxy", "Upstream HTTP ${response.code}, length=${body.contentLength()}")
                 val validRange =
                     when (response.code) {
                         206 -> {
@@ -345,13 +353,17 @@ internal class CastProxyServer(
                 body.byteStream().use { source ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     var remaining = range.length
-                    while (remaining > 0L) {
-                        val count = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        remaining -= count
+                    try {
+                        while (remaining > 0L) {
+                            val count = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            remaining -= count
+                        }
+                        output.flush()
+                    } finally {
+                        Logger.d("CastProxy", "Stream bytes accepted by sink=${range.length - remaining}/${range.length}")
                     }
-                    output.flush()
                 }
             }
         } finally {
@@ -385,6 +397,7 @@ internal class CastProxyServer(
                 if (partial) append("Content-Range: bytes ${range.start}-${range.endInclusive}/$contentLength\r\n")
                 append("\r\n")
             }
+        Logger.d("CastProxy", "Downstream HTTP $status, mime=$contentType, length=${range.length}")
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.flush()
     }
@@ -406,6 +419,7 @@ internal class CastProxyServer(
         status: Int,
         reason: String,
     ) {
+        Logger.d("CastProxy", "Downstream HTTP $status")
         val output = downstreamSink(socket)
         output.write("HTTP/1.1 $status $reason\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
         output.flush()
