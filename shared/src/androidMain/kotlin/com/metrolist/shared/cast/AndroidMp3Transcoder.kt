@@ -27,6 +27,7 @@ object AndroidMp3Transcoder {
         val source = File.createTempFile("cast-source-", ".audio", cacheDir)
         val target = File.createTempFile("cast-mp3-", ".mp3", cacheDir)
         var success = false
+        var stage = "download"
         try {
             Logger.d("CastProxy", "Preparing experimental MP3")
             val client = sharedOkHttpClient.newBuilder()
@@ -49,6 +50,13 @@ object AndroidMp3Transcoder {
                     client.newCall(request.build()).execute().use { response ->
                         val body = response.body
                         val expected = end - offset + 1
+                        val receivedRange = response.header("Content-Range")?.takeIf {
+                            it.matches(Regex("""bytes (\d+-\d+|\*)/(\d+|\*)""", RegexOption.IGNORE_CASE))
+                        }
+                        Logger.d(
+                            "CastProxy",
+                            "MP3 source HTTP ${response.code}, requested=$offset-$end/$length, received=${receivedRange ?: "missing or invalid"}, length=${body.contentLength()}, expected=$expected",
+                        )
                         check(response.code == 206 &&
                             response.header("Content-Range") == "bytes $offset-$end/$length" &&
                             body.contentLength() == expected) {
@@ -62,9 +70,16 @@ object AndroidMp3Transcoder {
                 }
             }
             context.ensureActive()
-            check(avcodec_find_encoder_by_name("libmp3lame")?.isNull == false) { "MP3 encoder unavailable" }
+            Logger.d("CastProxy", "MP3 source downloaded, bytes=${source.length()}")
+            stage = "encoder_lookup"
+            val encoderAvailable = avcodec_find_encoder_by_name("libmp3lame")?.isNull == false
+            Logger.d("CastProxy", "libmp3lame available=$encoderAvailable")
+            check(encoderAvailable) { "MP3 encoder unavailable" }
+            stage = "decoder_start"
             FFmpegFrameGrabber(source).use { grabber ->
                 grabber.start()
+                Logger.d("CastProxy", "MP3 decoder ready, rate=${grabber.sampleRate}, channels=${grabber.audioChannels}")
+                stage = "encoder_start"
                 FFmpegFrameRecorder(target, 2).use { recorder ->
                     recorder.format = "mp3"
                     recorder.audioCodec = AV_CODEC_ID_MP3
@@ -72,20 +87,27 @@ object AndroidMp3Transcoder {
                     recorder.audioBitrate = 128_000
                     recorder.sampleRate = 44_100
                     recorder.start()
+                    Logger.d("CastProxy", "MP3 encoder started")
+                    stage = "encode"
                     while (true) {
                         context.ensureActive()
                         val frame = grabber.grabSamples() ?: break
                         recorder.record(frame)
                     }
+                    stage = "encoder_finish"
                     recorder.stop()
                 }
                 grabber.stop()
             }
             context.ensureActive()
+            stage = "validate_output"
             check(target.length() > 1024)
             Logger.d("CastProxy", "MP3 ready, length=${target.length()}")
             success = true
             target
+        } catch (error: Exception) {
+            Logger.w("CastProxy", "MP3 conversion failed at $stage (${error.javaClass.simpleName})")
+            throw error
         } catch (error: LinkageError) {
             Logger.w("CastProxy", "MP3 native library unavailable (${error.javaClass.simpleName})")
             throw IllegalStateException("MP3 native library unavailable")
