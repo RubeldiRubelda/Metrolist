@@ -122,6 +122,7 @@ internal class DlnaSession(
         lastPlayingPositionMs = null
         lastPlayingTrackUri = null
         stopRequested = false
+        Logger.d("DlnaSession", "Load mime=${media.resource.mimeType}, length=${media.resource.contentLengthBytes}, durationMs=${media.durationMs}, autoplay=$autoplay")
         val didl = dlnaTrackMetadata(mediaUrl, media)
         val setUriResult =
             runCatching {
@@ -136,6 +137,7 @@ internal class DlnaSession(
                 )
             }
         if (setUriResult.isFailure) {
+            Logger.d("DlnaSession", "Retrying SetAVTransportURI without metadata")
             soap(
                 descriptor.avTransportUrl,
                 descriptor.avTransportType,
@@ -278,6 +280,7 @@ internal class DlnaSession(
             val transportState = transport.text("CurrentTransportState")
             val transportStatus = transport.text("CurrentTransportStatus")
             val transportOk = transportStatus.equals("OK", ignoreCase = true)
+            Logger.d("DlnaSession", "Transport state=$transportState, status=$transportStatus, positionMs=$positionMs, durationMs=$durationMs")
             val volume =
                 if (lastVolumePoll?.elapsedNow()?.inWholeMilliseconds?.let { it >= VOLUME_POLL_INTERVAL_MS } != false) {
                     lastVolumePoll = TimeSource.Monotonic.markNow()
@@ -397,6 +400,7 @@ internal class DlnaSession(
         arguments: String,
         logFailure: Boolean = true,
     ): Document {
+        Logger.d("DlnaSession", "SOAP $action request")
         val endpoint = validatedLocalHttpUri(url)
         val envelope =
             """<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:$action xmlns:u="${xmlEscape(
@@ -415,11 +419,13 @@ internal class DlnaSession(
                     body = envelope.toByteArray(Charsets.UTF_8),
                 )
             } catch (error: Exception) {
+                Logger.w("DlnaSession", "SOAP $action failed (${error::class.simpleName})")
                 if (logFailure) {
                     PlaybackEventLog.error(PlaybackEventKind.NETWORK, "DlnaSession", "SOAP $action request failed", error)
                 }
                 throw error
             }
+        Logger.d("DlnaSession", "SOAP $action HTTP ${response.status}")
         if (response.status !in 200..299) {
             val error = IllegalStateException("SOAP $action failed with HTTP ${response.status}")
             if (logFailure) {
@@ -430,6 +436,7 @@ internal class DlnaSession(
         return try {
             parseXml(response.body)
         } catch (error: Exception) {
+            Logger.w("DlnaSession", "SOAP $action response parse failed (${error::class.simpleName})")
             if (logFailure) {
                 PlaybackEventLog.error(PlaybackEventKind.NETWORK, "DlnaSession", "SOAP $action response could not be parsed", error)
             }
