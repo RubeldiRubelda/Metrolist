@@ -15,6 +15,8 @@ import okio.buffer
 import okio.sink
 import java.io.BufferedInputStream
 import java.io.Closeable
+import java.io.File
+import java.io.RandomAccessFile
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -93,9 +95,11 @@ internal class CastProxyServer(
     media: CastMedia,
     private val writeTimeoutMillis: Long = 30_000L,
     streamPort: Int = 0,
+    localMp3: File? = null,
 ) : Closeable {
     private class Stream(
         val media: CastMedia,
+        val localMp3: File? = null,
     ) {
         val upstreamUrl = validatedGoogleVideoUrl(media.resource.url)
         val contentLength = requireNotNull(media.resource.contentLengthBytes).also { require(it > 0L) }
@@ -109,7 +113,7 @@ internal class CastProxyServer(
         @Volatile var requested = false
     }
 
-    @Volatile private var currentStream = Stream(media)
+    @Volatile private var currentStream = Stream(media, localMp3)
     private val streams = ConcurrentHashMap<String, Stream>().apply { put(currentStream.token, currentStream) }
     private val server =
         ServerSocket().apply {
@@ -181,8 +185,8 @@ internal class CastProxyServer(
 
     fun mediaUrl(): String = mediaUrl(currentStream)
 
-    fun stageMedia(media: CastMedia): String {
-        val stream = Stream(media)
+    fun stageMedia(media: CastMedia, localMp3: File? = null): String {
+        val stream = Stream(media, localMp3)
         streams[stream.token] = stream
         return mediaUrl(stream)
     }
@@ -263,7 +267,27 @@ internal class CastProxyServer(
                     writeHeaders(downstreamSink(it), if (requestedRange == null) 200 else 206, range, requestedRange != null, stream)
                     return
                 }
-                proxyRange(it, range, requestedRange != null, stream)
+                val file = stream.localMp3
+                if (file == null) {
+                    proxyRange(it, range, requestedRange != null, stream)
+                } else {
+                    it.soTimeout = 0
+                    val output = downstreamSink(it)
+                    writeHeaders(output, if (requestedRange == null) 200 else 206, range, requestedRange != null, stream)
+                    RandomAccessFile(file, "r").use { source ->
+                        source.seek(range.start)
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var remaining = range.length
+                        while (remaining > 0 && stream.active) {
+                            val count = source.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                            check(count > 0)
+                            output.write(buffer, 0, count)
+                            remaining -= count
+                        }
+                        output.flush()
+                        Logger.d("CastProxy", "Local MP3 bytes accepted by sink=${range.length - remaining}/${range.length}")
+                    }
+                }
             } finally {
                 stream.sockets.remove(it)
             }
@@ -429,6 +453,7 @@ internal class CastProxyServer(
         stream.active = false
         stream.sockets.forEach(::closeClient)
         stream.calls.forEach(Call::cancel)
+        stream.localMp3?.delete()
     }
 
     private fun closeClient(socket: Socket) {
@@ -446,6 +471,8 @@ internal class CastProxyServer(
         workers.shutdownNow()
         sockets.forEach(::closeClient)
         calls.forEach(Call::cancel)
+        streams.values.forEach(::closeStream)
+        streams.clear()
     }
 }
 

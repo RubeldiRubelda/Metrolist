@@ -452,6 +452,10 @@ kotlin {
                 implementation(libs.media3.exoplayer)
                 implementation(libs.media3.common)
                 implementation(libs.media3.datasource)
+                implementation("org.bytedeco:javacv:1.5.12") { isTransitive = false }
+                implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12")
+                implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12:android-arm64")
+                implementation("org.bytedeco:javacpp:1.5.12:android-arm64")
             }
         }
         // Desktop and iOS both render through Skia.

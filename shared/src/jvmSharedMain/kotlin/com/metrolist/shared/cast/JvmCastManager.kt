@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.BindException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -65,6 +66,7 @@ class JvmCastManager(
     private val settings: Settings = Settings.shared,
     private val streamPort: Int = 57643,
     private val streamRequestTimeoutMs: Long = 15_000L,
+    private val experimentalMp3: (suspend (CastMedia) -> File)? = null,
 ) {
     private var mdnsDiscovery: MdnsCastDiscovery? = null
     private val devicesById = linkedMapOf<String, CastDevice>()
@@ -184,14 +186,21 @@ class JvmCastManager(
                 return@withLock false
             }
             var stage = "resolve_receiver"
+            var pendingMp3: File? = null
             try {
+                stage = "transcode"
+                pendingMp3 = prepareMp3(device, media)
+                val outgoing = mp3Media(media, pendingMp3)
                 val (nextProxy, nextSession) =
                     withContext(Dispatchers.IO) {
                         val receiverAddress = resolveReceiverAddress(device.host)
                         stage = "select_route"
                         val localAddress = localAddressFor(receiverAddress)
                         stage = "start_proxy"
-                        val nextProxy = CastProxyServer(receiverAddress, localAddress, media, streamPort = streamPort).also { proxy = it }
+                        val nextProxy = CastProxyServer(receiverAddress, localAddress, outgoing, streamPort = streamPort, localMp3 = pendingMp3).also {
+                            proxy = it
+                            pendingMp3 = null
+                        }
                         stage = "create_session"
                         val nextSession: CastSession =
                             when (device.protocol) {
@@ -209,7 +218,7 @@ class JvmCastManager(
                 stage = "load_session"
                 nextSession.load(
                     mediaUrl = nextProxy.mediaUrl(),
-                    media = media,
+                    media = outgoing,
                     positionMs = positionMs.coerceAtLeast(0L),
                     autoplay = autoplay,
                     volume = volume.coerceIn(0f, 1f),
@@ -266,6 +275,8 @@ class JvmCastManager(
                         ),
                 )
                 false
+            } finally {
+                pendingMp3?.delete()
             }
         }
 
@@ -286,9 +297,15 @@ class JvmCastManager(
             }
             val activeProxy = proxy ?: return@withLock false
             var stagedUrl: String? = null
+            var pendingMp3: File? = null
             val nextMediaGeneration = mediaGeneration + 1L
             try {
-                val replacementUrl = activeProxy.stageMedia(media).also { stagedUrl = it }
+                pendingMp3 = prepareMp3(device, media)
+                val outgoing = mp3Media(media, pendingMp3)
+                val replacementUrl = activeProxy.stageMedia(outgoing, pendingMp3).also {
+                    stagedUrl = it
+                    pendingMp3 = null
+                }
                 sessionStateJob?.cancelAndJoin()
                 sessionStateJob = null
                 if (!shouldCommit()) {
@@ -299,7 +316,7 @@ class JvmCastManager(
                 }
                 activeSession.load(
                     mediaUrl = replacementUrl,
-                    media = media,
+                    media = outgoing,
                     positionMs = positionMs.coerceAtLeast(0L),
                     autoplay = autoplay,
                     volume = volume.coerceIn(0f, 1f),
@@ -349,8 +366,16 @@ class JvmCastManager(
                     finalState = lastState.afterDisconnect(CastError.PLAYBACK_FAILED, mediaGeneration),
                 )
                 false
+            } finally {
+                pendingMp3?.delete()
             }
         }
+
+    private suspend fun prepareMp3(device: CastDevice, media: CastMedia): File? =
+        if (device.protocol == CastProtocol.DLNA && device.host == "192.168.1.106") experimentalMp3?.invoke(media) else null
+
+    private fun mp3Media(media: CastMedia, file: File?): CastMedia =
+        if (file == null) media else media.copy(resource = media.resource.copy(mimeType = "audio/mpeg", contentLengthBytes = file.length()))
 
     suspend fun play() =
         control {

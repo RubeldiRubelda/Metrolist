@@ -609,6 +609,7 @@ class MusicService :
                 discoveryFactory = { AndroidMdnsCastDiscovery(this) },
                 localAddresses = ::castNetworkAddresses,
                 appVersion = BuildConfig.APP_VERSION,
+                experimentalMp3 = { media -> com.metrolist.shared.cast.AndroidMp3Transcoder.convert(cacheDir, media) },
             )
         player =
             ExoPlaybackPlayer(
